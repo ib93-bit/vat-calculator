@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VAT Calculator</title>
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#14213d;--muted:#5b6b82;--line:#d5dde8;--accent:#0b7a75;--accent-ink:#fff;--soft:#e2f2f1;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161f;--card:#18212d;--ink:#e8eef6;--muted:#9aa9bd;--line:#2c3a4d;--accent:#3cc2ba;--accent-ink:#06211f;--soft:#17302f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10161f;--card:#18212d;--ink:#e8eef6;--muted:#9aa9bd;--line:#2c3a4d;--accent:#3cc2ba;--accent-ink:#06211f;--soft:#17302f;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;padding:24px 16px}
+main{width:100%;max-width:440px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg);padding:4px;border-radius:10px;margin-bottom:16px}
+.modes button{border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:10px 8px;border-radius:7px;cursor:pointer}
+.modes button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+label{display:block;font-weight:600;margin:0 0 6px}
+input{width:100%;font:inherit;font-size:1.25rem;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.field{margin-bottom:16px}
+.rates{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.rates button{border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:.875rem;padding:4px 12px;border-radius:99px;cursor:pointer}
+.results{margin-top:20px;border-top:1px solid var(--line);padding-top:8px}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row span:first-child{color:var(--muted)}
+.row span:last-child{font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}
+.row.key{background:var(--soft);margin:0 -10px;padding:12px 10px;border-radius:8px;border-bottom:0}
+.row.key span:first-child{color:var(--ink);font-weight:600}
+.row.key span:last-child{font-size:1.5rem;color:var(--accent)}
+.how{margin-top:16px;color:var(--muted);font-size:.8rem}
+.how code{background:var(--bg);padding:2px 6px;border-radius:5px;color:var(--ink)}
+.err{color:#c0392b;min-height:1.4em;margin:8px 0 0;font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>VAT calculator</h1>
+  
+  <div class="card">
+    <div class="modes" role="group" aria-label="Calculation mode">
+      <button id="m-total" aria-pressed="true">find the net & VAT</button>
+      <button id="m-net" aria-pressed="false">find the Total</button>
+    </div>
+    <div class="field">
+      <label for="amount" id="amount-label">Total amount (with VAT)</label>
+      <input id="amount" type="number" inputmode="decimal" min="0" step="any" placeholder="0.00">
+    </div>
+    <div class="field">
+      <label for="rate">VAT rate (%)</label>
+      <input id="rate" type="number" inputmode="decimal" min="0" step="any" value="20">
+      <div class="rates" id="chips"></div>
+    </div>
+    <p class="err" id="err" role="alert"></p>
+    <div class="results" aria-live="polite">
+      <div class="row"><span>Net amount</span><span id="o-net">0.00</span></div>
+      <div class="row"><span>VAT</span><span id="o-vat">0.00</span></div>
+      <div class="row key"><span>Total amount</span><span id="o-total">0.00</span></div>
+    </div>
+    <p class="how" id="how"></p>
+  </div>
+</main>
+<script>
+var mode = "total";
+var $ = function (id) { return document.getElementById(id); };
+var fmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function calc() {
+  var amount = parseFloat($("amount").value);
+  var rate = parseFloat($("rate").value);
+  var err = $("err");
+  err.textContent = "";
+  var net = 0, vat = 0, total = 0;
+
+  if (isNaN(rate) || rate < 0) {
+    err.textContent = "Enter a VAT rate of 0 or more.";
+  } else if ($("amount").value !== "" && (isNaN(amount) || amount < 0)) {
+    err.textContent = "Enter an amount of 0 or more.";
+  } else if (!isNaN(amount)) {
+    var r = rate / 100;
+    if (mode === "total") {
+      total = amount;
+      net = total / (1 + r);   // strip the VAT out of the total
+      vat = total - net;
+    } else {
+      net = amount;
+      vat = net * r;           // VAT is a share of the net
+      total = net + vat;
+    }
+  }
+  $("o-net").textContent = fmt.format(net);
+  $("o-vat").textContent = fmt.format(vat);
+  $("o-total").textContent = fmt.format(total);
+}
+
+function setMode(m) {
+  mode = m;
+  $("m-total").setAttribute("aria-pressed", m === "total");
+  $("m-net").setAttribute("aria-pressed", m === "net");
+  $("amount-label").textContent = m === "total" ? "Total amount (with VAT)" : "Net amount (Without VAT)";
+  $("how").innerHTML = m === "total"
+    ? "Developed By: Ibrahim Taha"
+    :  "Developed By: Ibrahim Taha";
+  calc();
+}
+
+[5,  20].forEach(function (v) {
+  var b = document.createElement("button");
+  b.textContent = v + "%";
+  b.onclick = function () { $("rate").value = v; calc(); };
+  $("chips").appendChild(b);
+});
+$("m-total").onclick = function () { setMode("total"); };
+$("m-net").onclick = function () { setMode("net"); };
+$("amount").addEventListener("input", calc);
+$("rate").addEventListener("input", calc);
+setMode("total");
+</script>
+</body>
+</html>
